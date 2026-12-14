@@ -92,15 +92,33 @@
         }
 
         #magicCounter { color: #ff00ff; text-shadow: 0 0 10px #ff00ff; }
+        /* Estilos para o campo de nome e ranking */
+        #playerName {
+            width: 250px; padding: 10px; margin-bottom: 15px; 
+            background: rgba(0,20,40,0.8); border: 2px solid #00f2ff; 
+            color: #fff; text-align: center; border-radius: 8px; outline: none; 
+            font-size: 1.1rem; font-family: 'Segoe UI', sans-serif;
+        }
+        #playerName::placeholder { color: rgba(255,255,255,0.5); }
+        #rankingContainer {
+            margin-top: 15px; width: 90%; max-width: 300px;
+            background: rgba(0,0,0,0.6); border-radius: 8px; padding: 10px;
+            border: 1px solid #00f2ff; max-height: 150px; overflow-y: auto;
+        }
+        .rank-item { font-size: 0.9rem; margin: 4px 0; color: #fff; }
     </style>
 </head>
 <body>
 
 <div id="menu" class="overlay">
     <h1>CHAOS SNAKE<br><small style="font-size: 1rem;">UNDERWATER SECTOR</small></h1>
+    
+    <input type="text" id="playerName" placeholder="Codinome do Mergulhador" maxlength="15">
     <button class="btn" onclick="startNewGame()">NOVO MERGULHO</button>
     <button id="btnContinue" class="btn" onclick="continueGame()" disabled>CONTINUAR</button>
     <div class="stats">MAIOR PROFUNDIDADE: <span id="highScore">1</span></div>
+    
+    <div id="rankingContainer">Carregando Ranking Global...</div>
 </div>
 
 <div class="hud">
@@ -114,6 +132,61 @@
 <div id="msg">LEVEL UP!</div>
 <button id="btnMudo" onclick="alternarMudo()" style="position:absolute; top:12px; right:12px; z-index:200; background:rgba(0,20,40,0.7); border:2px solid #00f2ff; border-radius:50%; width:44px; height:44px; font-size:1.2rem; cursor:pointer;">🔊</button>
 <canvas id="gameCanvas"></canvas>
+
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+<script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyC51h09_bCOYycU3ETIQp5wUhyPRJzAS3g",
+      authDomain: "chaos-snake.firebaseapp.com",
+      projectId: "chaos-snake",
+      storageBucket: "chaos-snake.firebasestorage.app",
+      messagingSenderId: "249796273981",
+      appId: "1:249796273981:web:20623630ccfbbabb25c754"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    window.salvarNoRanking = async function(nome, nivel) {
+        if (!nome || nome.trim() === "") nome = "Anônimo";
+        try {
+            await db.collection("ranking").add({
+                nome: nome,
+                nivel: nivel,
+                data: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            console.log("Recorde enviado com sucesso!");
+        } catch (e) {
+            console.error("Erro ao salvar ranking: ", e);
+        }
+    };
+
+    window.carregarTop10 = async function() {
+        const rankingContainer = document.getElementById("rankingContainer");
+        try {
+            const snap = await db.collection("ranking").orderBy("nivel", "desc").limit(10).get();
+            let html = "<h3 style='margin: 0 0 10px 0; color: #00f2ff; font-size: 1rem;'>TOP 10 GLOBAL</h3>";
+            if (snap.empty) {
+                html += "<div class='rank-item'>Seja o primeiro a mergulhar!</div>";
+            } else {
+                let rank = 1;
+                snap.forEach((doc) => {
+                    const d = doc.data();
+                    html += `<div class="rank-item"><strong>${rank}º</strong> ${d.nome} - Zona ${d.nivel}</div>`;
+                    rank++;
+                });
+            }
+            rankingContainer.innerHTML = html;
+        } catch (e) {
+            console.error("Erro ao carregar o ranking global", e);
+            rankingContainer.innerHTML = "<div class='rank-item'>Não foi possível carregar o ranking.</div>";
+        }
+    };
+
+    // Carrega o placar assim que o Firebase estiver pronto
+    window.carregarTop10();
+</script>
 
 <script>
 const SONS = {
@@ -185,6 +258,16 @@ const highScoreEl = document.getElementById('highScore');
 const btnContinue = document.getElementById('btnContinue');
 const timerContainer = document.getElementById('timerContainer');
 const timeLeftEl = document.getElementById('timeLeft');
+const playerNameInput = document.getElementById('playerName');
+
+// Restaura o nome salvo localmente se o jogador já tiver jogado antes
+const savedName = localStorage.getItem('chaosSnakeName');
+if (savedName) playerNameInput.value = savedName;
+
+// Salva o nome automaticamente quando o jogador digita
+playerNameInput.addEventListener('input', () => {
+    localStorage.setItem('chaosSnakeName', playerNameInput.value);
+});
 
 // CARREGAMENTO DE IMAGENS
 const brickImg = new Image();
@@ -505,8 +588,18 @@ function applyDamage(fatal = false) {
         msgEl.innerText = fatal ? "OXIGÊNIO ESGOTADO!" : "PERDIDO NO ABISMO"; 
         msgEl.style.display = 'block';
         
-        setTimeout(() => { 
+        setTimeout(async () => { 
             saveProgresso();
+            
+            // LÓGICA DO RANKING GLOBAL AO PERDER
+            try {
+                const nomeParaSalvar = playerNameInput.value;
+                await window.salvarNoRanking(nomeParaSalvar, level);
+                await window.carregarTop10();
+            } catch(e) {
+                console.error("Erro ao atualizar ranking:", e);
+            }
+
             msgEl.style.display = 'none'; 
             menu.style.display = 'flex';
             tocarMusica('loop_menu', 0.45);
