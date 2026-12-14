@@ -314,7 +314,7 @@ let chaosCrystalsCollected = 0;
 let levelTimer = null;
 let secondsRemaining = 60;
 
-let db;
+let db_local;
 const dbReq = indexedDB.open("ChaosSnakeDB_UW", 3); 
 
 dbReq.onupgradeneeded = e => {
@@ -323,13 +323,13 @@ dbReq.onupgradeneeded = e => {
 };
 
 dbReq.onsuccess = e => {
-    db = e.target.result;
+    db_local = e.target.result;
     checkSave();
 };
 
 function checkSave() {
-    if(!db) return;
-    const store = db.transaction("saves").objectStore("saves").get("current");
+    if(!db_local) return;
+    const store = db_local.transaction("saves").objectStore("saves").get("current");
     store.onsuccess = () => {
         if(store.result) {
             highScore = store.result.highScore || 1;
@@ -340,9 +340,9 @@ function checkSave() {
 }
 
 function saveProgresso() {
-    if(!db) return;
+    if(!db_local) return;
     if(level > highScore) highScore = level;
-    db.transaction("saves", "readwrite").objectStore("saves").put({
+    db_local.transaction("saves", "readwrite").objectStore("saves").put({
         id: "current", 
         highScore: highScore
     });
